@@ -1,0 +1,129 @@
+BOOKMARKOS — IMPLEMENTATION HANDOVER
+
+The original Markdown files are brainstorming references and were intentionally left unchanged.
+This file describes the implemented setup. It does not claim that your external accounts have been connected.
+
+WHAT IS INCLUDED
+Private X sign-in; resumable imports; validated AI organization; roles table and board;
+hackathon, tool and resource collections; manual review; semantic and keyword search;
+archive/restore; graduation-year and timezone preferences; weekly in-app summary;
+daily scheduler integration; regression tests and an isolated browser acceptance test.
+
+VERIFIED ON 3 OCTOBER 2026
+Type checks, lint, all 31 regression tests, and the production build passed.
+The Edge browser acceptance workflow passed: sign-in, import and AI processing with simulated
+providers, persisted role status, reviewed edits, archive/restore, search, category pages,
+preferences, rejection of requests from another website, sign-out, and private-page protection.
+Desktop and mobile screenshots were inspected. The mobile dashboard had no horizontal overflow.
+All five original Markdown files match their pre-edit recovery hashes.
+The setup checker runs correctly and reports that real service settings are missing.
+No live database setup, provider integration acceptance, scheduled hosted run, or deployment
+has been performed. The dependency audit follow-up below remains unresolved.
+
+LOCAL SETUP
+1. Use Node.js 22 or 24 and npm. Run npm ci.
+2. Copy .env.example to .env.local. Keep .env.local private; it is excluded from Git.
+3. Fill APP_URL with http://localhost:3000 and X_CALLBACK_URL with
+   http://localhost:3000/auth/callback for local development.
+4. Create an X developer app as a Web App (confidential client), with OAuth 2.0 and
+   tweet.read, users.read, bookmark.read and offline.access. Register the exact callback.
+   X determines API access and pricing. Confirm bookmark access in the developer console.
+   OWNER_X_USER_ID is your numeric X account ID, not your handle. Obtain it through X's
+   authenticated users/me endpoint or developer tooling. Never permit the first visitor
+   to claim ownership automatically.
+5. Create a fresh Neon PostgreSQL database with permission to enable the vector extension.
+   Put its connection string in DATABASE_URL. Do not use an existing database with this baseline.
+6. Create an OpenAI project API key in its private settings. Put it in LLM_API_KEY and
+   configure service spending controls. The app uses gpt-4o-mini and text-embedding-3-small.
+7. Generate TOKEN_ENCRYPTION_KEY locally (32 random bytes encoded as 64 hex characters).
+   Generate a separate CRON_SECRET of at least 32 random characters. Use a password manager
+   or Node's crypto.randomBytes. Do not paste the generated values into chat or commit them.
+   Store a protected backup of the encryption key. It is required to read stored X credentials.
+8. Run npm run setup:check. It reports presence/format only, never secret values.
+9. Run npm run db:migrate against the fresh database. This is a real database change:
+   confirm the destination first. It installs version 1 atomically and refuses an unversioned
+   database that already contains application tables. Repeating an unchanged baseline is safe.
+10. Run npm run dev. Open http://localhost:3000 and connect your permitted X account.
+11. Press Sync from X. Keep the page open while processing, or use Continue processing later.
+    Process pending handles items queued for retry or search indexing.
+
+VERIFICATION
+npm run typecheck
+npm run lint
+npm test
+npm run build
+npm run test:e2e
+
+Unit/integration tests use disposable in-memory PostgreSQL with pgvector. They never use
+DATABASE_URL to connect to a real database. The browser test runs a separate development
+server on localhost:3100, uses the real application sign-in and session checks, and simulates
+X/OpenAI and the database transport. There is no authentication bypass in the app.
+Browser tests require Playwright Chromium (npx playwright install chromium), or installed
+Edge with PLAYWRIGHT_CHANNEL=msedge. Simulations do not verify live account access or AI quality.
+
+PRODUCTION RELEASE — REQUIRES A SEPARATE APPROVED RELEASE
+Use the existing Next.js application on Vercel and Neon for storage. Add the same private
+settings in the hosting dashboard. APP_URL and X_CALLBACK_URL must use the final HTTPS origin.
+Register that exact callback in X. Do not expose credentials through NEXT_PUBLIC variables.
+Use a separate test database for preview deployments; never share production records with tests.
+Check the hosting account's execution limits; the daily handler declares a 300-second limit.
+vercel.json schedules one daily invocation during the 02:00 UTC hour. Hobby timing is not exact.
+BACKGROUND_ENABLED defaults to false. Enable it only after live sign-in, imports, paid-service
+access, spending controls and backup recovery have been checked and approved.
+The secret CRON_SECRET protects the scheduled endpoint. Ordinary browser sessions cannot call it.
+No hosted resources, accounts, paid plans, DNS settings or live deployments were created by this work.
+
+NORMAL BEHAVIOR
+Imports never remove bookmarks from X. A repeat import updates source text without duplicating
+records. Original save times are not fabricated: the app displays when it first imported a post.
+Manual reviews and application statuses survive repeat imports. AI confidence below 70% remains
+unsorted. A manually reviewed unsorted item remains searchable without repeating AI classification.
+Expired saved roles and hackathons leave active lists, but remain in Archive. Applied/interviewing
+roles stay active after the deadline. Keep active restores an item with an explicit override.
+Date-only deadlines expire after their stated day in the selected timezone. Explicit timestamps
+retain their offset. Ambiguous dates are not guessed. Graduation-year signals are not guarantees.
+Meaning search includes only successfully indexed, current text. Exact words remains available
+when AI processing is unavailable. Individual bookmarks longer than 20,000 characters require
+manual review and remain available to keyword search.
+
+OPERATING AND RECOVERING
+The overview and Settings show processing state, last successful import, and recent runs.
+Processing saves each X page and its continuation marker together. Jobs have an expiring lease
+to prevent two workers operating at once. A stopped process can be resumed after the lease expires
+(up to three minutes). Provider limits pause work. Failed items can be queued again in their editor.
+A run can finish while individual items need attention; review the dashboard's failure count.
+Large initial libraries may take multiple manual batches or daily runs. No promise is made that
+X exposes the entire historical library; availability is controlled by X.
+To pause automatic work, set BACKGROUND_ENABLED=false in server settings and redeploy. Manual
+processing is still available. To reconnect credentials, use Settings > Reconnect X.
+To retry a failed run, use Retry processing on the overview. Reconnect first for account failures.
+Request/job failures log a safe code and request/job identifier, not credentials or bookmark text.
+Use those identifiers together with the user-visible error and provider status to investigate.
+Never copy raw provider responses, token values, database URLs, or private bookmark text into logs.
+AI results are cached for 30 days. Normally completed calls are reused; a process crash between a
+provider response and saving it can still require a repeat paid call. Exactly-once billing is not claimed.
+Expired sessions, used sign-in state and old rate-limit/cache records are housekeeping data only.
+Bookmark records are never deleted by scheduled housekeeping.
+
+BACKUP AND ROLLBACK
+The pre-edit source snapshot is .recovery/before-implementation.zip. Extract into a separate folder
+to compare or recover it; do not overwrite current work blindly. No existing Markdown was changed.
+For production, enable the selected database plan's backup/recovery features before launch and
+perform a restore into a separate database. Confirm record counts, owner access and search data.
+Retain the encryption key with a protected backup, separately from the database export.
+To roll back application code, use the previous reviewed hosting deployment. Do not automatically
+reverse database changes or run the original schema.sql against an installed database. Version 1
+is a fresh-install baseline; future changes require new numbered database changes and review.
+Do not overwrite a backup or wipe a database to recover the app.
+
+LIVE ACCEPTANCE STILL REQUIRED
+Connect your real permitted X account, import actual bookmarks, inspect a category, edit one item,
+move a role to Applied and refresh, search for a remembered idea, archive and restore an item,
+verify the next automatic daily run, sign out, and confirm private pages require sign-in again.
+Check real AI extraction quality against your source posts. Tests cannot guarantee AI factual accuracy.
+
+DEPENDENCY AUDIT FOLLOW-UP
+The initial npm audit reported advisories in Vitest 3 and Next.js's nested PostCSS dependency.
+A targeted patched test runner, same-major CSS parser override and formatter were proposed.
+Automatic approval review required explicit approval for that tooling change. Do not consider this
+audit item resolved unless the packages are updated and npm audit and all checks pass afterward.

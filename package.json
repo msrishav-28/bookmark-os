@@ -6,20 +6,37 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "next lint",
-    "db:migrate": "psql $DATABASE_URL -f schema.sql"
+    "lint": "eslint .",
+    "db:migrate": "node scripts/migrate.mjs",
+    "typecheck": "tsc --noEmit --incremental false",
+    "test": "vitest run",
+    "test:e2e": "playwright test",
+    "setup:check": "node scripts/setup-check.mjs"
   },
   "dependencies": {
+    "@fontsource/inter": "^5.3.0",
     "@neondatabase/serverless": "^0.10.0",
+    "@tailwindcss/postcss": "^4.3.3",
     "next": "^15.0.0",
+    "postcss": "^8.5.28",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
-    "tailwindcss": "^4.0.0"
+    "tailwindcss": "^4.0.0",
+    "zod": "^4.6.5"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "^0.3.16",
+    "@eslint/eslintrc": "^3.3.7",
+    "@playwright/test": "^1.63.0",
     "@types/node": "^22.0.0",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
-    "typescript": "^5.0.0"
+    "eslint": "^9.39.5",
+    "eslint-config-next": "^15.5.26",
+    "typescript": "^5.0.0",
+    "vitest": "^3.2.7"
+  },
+  "engines": {
+    "node": ">=22.0.0 <25"
   }
 }
