@@ -4,8 +4,30 @@ import { getSql } from '@/lib/db';
 import { encrypt, hash } from '@/lib/security';
 import { cookieOptions } from '@/lib/auth';
 import { AppError, failure } from '@/lib/http';
-export async function GET() {
+
+const RECENT_IP_STARTS = new Map<string, number[]>();
+
+function checkClientStartThrottle(request?: Request) {
+  if (!request) return;
+  const forwarded = request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || request.headers.get('x-real-ip')?.trim();
+  if (!forwarded) return;
+  const now = Date.now();
+  const recent = (RECENT_IP_STARTS.get(forwarded) || []).filter(ts => now - ts < 60_000);
+  if (recent.length >= 6) {
+    throw new AppError('SIGN_IN_LIMIT', 'Too many sign-in attempts from this connection. Try again in a minute.', 429, 60);
+  }
+  recent.push(now);
+  RECENT_IP_STARTS.set(forwarded, recent);
+  if (RECENT_IP_STARTS.size > 500) {
+    for (const [key, timestamps] of RECENT_IP_STARTS) {
+      if (!timestamps.some(ts => now - ts < 60_000)) RECENT_IP_STARTS.delete(key);
+    }
+  }
+}
+
+export async function GET(request?: Request) {
   try {
+    checkClientStartThrottle(request);
     const { url, codeVerifier, state } = generateXAuthUrl();
     const sql = getSql();
     const results = await sql.transaction([
