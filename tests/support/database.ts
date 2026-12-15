@@ -1,15 +1,17 @@
 import { PGlite } from '@electric-sql/pglite';
-import { vector } from '@electric-sql/pglite/vector';
+import { vector } from '@electric-sql/pglite-pgvector';
 import { readFileSync } from 'node:fs';
 
 export const database=new PGlite({extensions:{vector}});
 type Row=Record<string,unknown>;
 type Query={text:string;args:unknown[];then:Promise<Row[]>['then']};
-function query(strings:string|TemplateStringsArray,...values:unknown[]):Query {
-  const text=typeof strings==='string'?strings:strings.reduce((result,part,index)=>result+(index?`$${index}`:'')+part,'');
-  const args=typeof strings==='string'?(Array.isArray(values[0])?values[0]:[]):values;
-  return {text,args,then(resolve,reject){return database.query<Row>(text,args).then(result=>result.rows).then(resolve,reject);}};
+function query(strings:TemplateStringsArray,...values:unknown[]):Query {
+  const text=strings.reduce((result,part,index)=>result+(index?`$${index}`:'')+part,'');
+  return {text,args:values,then(resolve,reject){return database.query<Row>(text,values).then(result=>result.rows).then(resolve,reject);}};
 }
+query.query=function(text:string,args:unknown[]=[]):Query {
+  return {text,args,then(resolve,reject){return database.query<Row>(text,args).then(result=>result.rows).then(resolve,reject);}};
+};
 query.transaction=async (queries:Query[])=>database.transaction(async tx=>{
   const results:Row[][]=[];
   for(const item of queries) results.push((await tx.query<Row>(item.text,item.args)).rows);

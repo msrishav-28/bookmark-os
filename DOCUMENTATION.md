@@ -1,14 +1,14 @@
 # BookmarkOS documentation
 
-![Next.js 15](https://img.shields.io/badge/Next.js-15-111111?logo=nextdotjs&logoColor=white)
+![Next.js 16](https://img.shields.io/badge/Next.js-16-111111?logo=nextdotjs&logoColor=white)
 ![React 19](https://img.shields.io/badge/React-19-149ECA?logo=react&logoColor=white)
 ![TypeScript](https://img.shields.io/badge/TypeScript-strict-3178C6?logo=typescript&logoColor=white)
 ![Tailwind CSS 4](https://img.shields.io/badge/Tailwind_CSS-4-06B6D4?logo=tailwindcss&logoColor=white)
-![PostgreSQL](https://img.shields.io/badge/PostgreSQL-pgvector-4169E1?logo=postgresql&logoColor=white)
+![PostgreSQL](https://img.shields.io/badge/PostgreSQL-Neon_pgvector-4169E1?logo=postgresql&logoColor=white)
 
-BookmarkOS is a private workspace for one X account. It imports bookmarks, organizes them into roles, hackathons, tools and resources, and helps the owner review details, track applications, find saved ideas and manage deadlines.
+BookmarkOS is a private, self-hosted workspace for one X account. It imports bookmarks incrementally, organizes them into roles, hackathons, tools and resources using a pluggable AI provider (Google Gemini, OpenAI, or compatible endpoints), indexes them for full-text and meaning search, and lets the owner review details, track applications, export data, and delete or archive bookmarks.
 
-This is the entry point for the **implemented application**. The original [README](README.md), [plan](PLAN.md), [app notes](app/README.md) and [library notes](lib/README.md) remain unchanged brainstorming references. Some original setup instructions no longer match the implementation. Use the guides below for operation. [DESIGN (8).md](<DESIGN (8).md>) remains the visual reference.
+This is the entry point for the **implemented application**. The original [plan](PLAN.md), [app notes](app/README.md) and [library notes](lib/README.md) remain unchanged brainstorming references, and [DESIGN (8).md](<DESIGN (8).md>) remains the visual reference. Use the guides below for current operation.
 
 ## Guides
 
@@ -28,20 +28,21 @@ This is the entry point for the **implemented application**. The original [READM
 
 ## Current delivery status
 
-Local verification passed on 3 October 2026: 31 regression tests, a complete browser acceptance workflow, lint, type checks and the production build. Browser tests simulate external providers; they do not establish live X access or AI accuracy. Live credentials, database installation, hosted scheduling and release acceptance remain outstanding. Dependency audit findings also remain open. See [release status](docs/RELEASE_STATUS.md) before deploying.
+Local verification passed on 15 December 2026: 39 automated unit/database/API/setup tests, the full Edge browser acceptance workflow, lint, strict type checks, the production Next.js 16 build, and `npm audit` (0 vulnerabilities). Browser tests simulate Neon transport, X and OpenAI; they do not establish live X access, live Neon installation or AI factual accuracy. See [release status](docs/RELEASE_STATUS.md) before deploying.
 
-Stack badges identify technology only. They are not live build, security or deployment status indicators. Exact package versions are recorded in [package-lock.json](package-lock.json).
+Stack badges identify technology only. Exact package versions are recorded in [package-lock.json](package-lock.json).
 
 ## Repository layout
 
 ```text
-app/          Next.js pages and server routes
-components/   Interactive forms, navigation and collection views
-lib/          Authentication, validation, persistence, jobs and providers
+app/          Next.js 16 pages and server routes
+components/   Interactive forms, command palette, navigation and collection views
+lib/          Authentication, validation, persistence, jobs, X client and AI providers
 scripts/      Configuration checks and fresh-database installation
-tests/        Domain, database, API and browser verification
+tests/        Domain, database, API, setup and browser verification
 docs/         Current implementation and operating guides
+proxy.ts      Early session cookie redirect and cache-control headers
 schema.sql    Fresh-install PostgreSQL baseline
 ```
 
-The original implementation handover is retained in [HANDOVER.txt](HANDOVER.txt). No licensing terms are introduced by these documents.
+The original implementation handover is retained in [HANDOVER.txt](HANDOVER.txt).

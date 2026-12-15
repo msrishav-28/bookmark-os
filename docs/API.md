@@ -6,44 +6,35 @@ These routes support the first-party workspace. They are not a versioned public 
 
 ## Authentication and transport
 
-Private endpoints require the HTTP-only `bookmark_session` cookie to resolve to an unexpired session belonging to the configured owner. Browser mutations also require `Origin` to equal the configured application origin. JSON endpoints require `Content-Type: application/json`, reject unknown fields where strict schemas are used, and limit parsed bodies to 32 KiB. Do not put tokens in query strings or documentation examples.
+Private endpoints require the HTTP-only `bookmark_session` cookie to resolve to an unexpired session belonging to the configured owner. Browser mutations require `Origin` to equal `APP_URL` (logout also accepts same-origin `Referer` or `Sec-Fetch-Site: same-origin` for privacy browsers that omit `Origin`). JSON payload endpoints (`POST /api/jobs`, `POST /api/search`, `PATCH/DELETE /api/bookmarks/[id]`, `PATCH /api/settings`, and `POST /api/sync` when sending a body) require `Content-Type: application/json`, reject unknown fields on strict schemas, and limit parsed bodies to 32 KiB. `POST /api/sync` without a body and `POST /api/classify` require no request body. Do not put tokens in query strings.
 
 | Method and route | Input | Success |
 | --- | --- | --- |
-| `GET /api/auth` | None | 303 to X; sets a short-lived state cookie |
-| `GET /auth/callback` | OAuth `code`, `state`, or provider error | Verified owner receives a session and redirect |
-| `POST /api/auth/logout` | Same-origin form submission | Invalidates current session; 303 to home |
-| `POST /api/sync` | No body required | `{job}`; starts/reuses import work |
+| `GET /api/auth` | None (per-IP throttled + 20-state cap) | 303 to X; sets short-lived state cookie |
+| `GET /auth/callback` | OAuth `code`, `state`, or provider error | Verifies scopes & owner, sets session, 303 to `/dashboard` |
+| `POST /api/auth/logout` | Same-origin form submission | Invalidates current session; 303 to `/` |
+| `POST /api/sync` | Optional `{mode: "incremental" \| "full"}` | `{job}`; starts/reuses sync job |
 | `POST /api/classify` | No body required | `{job}`; starts/reuses pending classification/indexing work |
 | `GET /api/jobs` | None | `{job}`; latest job or null |
-| `POST /api/jobs` | `{action: "continue"}` or `{action: "retry"}` | `{job}` after a bounded batch |
+| `POST /api/jobs` | `{action: "continue"}` or `{action: "retry"}` | `{job}` after a bounded batch (and 30d AI cache cleanup on completion) |
 | `POST /api/search` | `query`, `mode`, `includeArchived` | `{items, mode}` |
-| `PATCH /api/bookmarks/[id]` | One mutation described below | `{bookmark}` with current version |
+| `PATCH /api/bookmarks/[id]` | One mutation (`edit`, `status`, `archive`, `restore`, `retry`) | `{bookmark}` with current version |
+| `DELETE /api/bookmarks/[id]` | `{version}` | `{deleted: true, id}` |
+| `GET /api/export` | `?format=json` or `?format=csv` | Downloadable JSON or formula-safe CSV attachment |
 | `PATCH /api/settings` | `graduation_year`, `timezone` | `{saved: true}` |
 | `GET /api/cron` | `Authorization: Bearer` scheduling secret | `{state}` when skipped/paused, otherwise `{job}` |
 
-The cron route is the deliberate server-to-server exception to browser mutation rules. It has no browser-session authorization path and must not be called with a user cookie as a substitute for its secret.
+The cron route is a server-to-server endpoint protected by `CRON_SECRET`. It runs incremental sync or pending classification/embedding when `BACKGROUND_ENABLED=true`.
 
 ## Input details
 
-Search `query` is trimmed and must contain 2 to 300 characters. `mode` is `semantic` or `keyword`; `includeArchived` is required boolean. Semantic search requires the AI service and current stored embeddings.
-
-Settings accept an integer graduation year from 2000 to 2100 and a validated timezone such as `Asia/Kolkata` or `UTC`.
-
-Bookmark IDs are positive signed-BIGINT-compatible decimal strings. Mutations require a nonnegative integer version from the last read:
-
-```json
-{"action":"status","status":"applied","version":1}
-```
-
-Other lifecycle actions are `archive`, `restore` and `retry`, each with `version`. Status values are `saved`, `applied`, `interviewing` and `closed` and apply to roles.
-
-For an edit, send `{action: "edit", data: {...}}`. `data` includes `version`, `category`, and all four nullable detail objects: `roles`, `hackathons`, `tools`, `resources`. The selected category must have its detail object unless it is `unsorted`. Category fields, enum values and size limits are defined in the shared schema. URLs permit HTTP/HTTPS without embedded credentials. Deadlines permit valid ISO dates or offset-aware timestamps. Use the existing editor rather than inventing a partial update shape.
-
-Collection pages use server-side reads, not a separate GET bookmarks API. Their query filters are validated through `listSchema`: category, query text, view, page, status, eligibility and category-specific mode/pricing/level/type. Pages display up to 30 items.
+- Search `query` is trimmed and must contain 2 to 300 characters. `mode` is `semantic` or `keyword`; `includeArchived` is boolean. `keyword` mode uses free PostgreSQL full-text (`tsvector`) + substring matching; `semantic` mode requires `LLM_EMBEDDINGS_ENABLED=true` and applies a cosine-distance relevance threshold (`<= 0.72`).
+- Settings accept integer graduation years `2000..2100` and validated IANA timezones (`Asia/Kolkata`, `UTC`, etc.).
+- Bookmark IDs are positive signed-BIGINT decimal strings. `PATCH` and `DELETE` require the current nonnegative integer `version`. Category edits (`editSchema`) require at least one populated field when category is not `unsorted`.
+- Collection pages read server-side using `listSchema` (`category`, `q`, `view`, `page`, `status`, `eligibility`, `mode`, `pricing`, `level`, `type`, `failedOnly`) with 30 items per page and a real `total` count.
 
 ## Errors and limits
 
-JSON failures return `{error, code, requestId}`. Known temporary failures can include `Retry-After`. Common statuses are 400 invalid fields, 401 unauthenticated, 403 wrong origin/owner, 404 absent or inaccessible bookmark, 409 stale version or active-worker conflict, 415 wrong content type, 429 throttling, and 500 unexpected internal failure. Provider-specific failures are mapped in `lib/x-api.ts`; do not assume every provider outage has the same status.
+JSON failures return `{error, code, requestId}`. Temporary rate/provider limits include `Retry-After`. Common statuses are `400` invalid fields, `401` unauthenticated, `403` wrong origin/owner/scopes, `404` absent bookmark, `409` stale version or active worker, `413` oversized body, `415` wrong content type, `429` throttling, and `500`/`502`/`503` upstream or internal errors.
 
-Start requests share a five-per-minute owner limit; search is ten per minute; batch and edit operations allow sixty per minute per operation kind. Sign-in state is capped at twenty outstanding attempts, each expiring after ten minutes. These are application limits, not provider quotas or a complete denial-of-service defense.
+Start requests allow 5/minute; search allows 10/minute; export allows 10/minute; batch and edit/delete operations allow 60/minute per operation kind. Unauthenticated `/api/auth` starts are limited to 6/minute per forwarded IP and 20 total unexpired `oauth_states` rows.

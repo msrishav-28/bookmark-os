@@ -4,54 +4,41 @@
 
 ## Release prerequisites
 
-Publishing source to GitHub is not a production release. Obtain separate approval before deploying, installing the database or enabling paid automatic processing. Resolve [release blockers](RELEASE_STATUS.md) first.
+Obtain approval before deploying, installing a live database, or enabling automatic background runs. Resolve [release blockers](RELEASE_STATUS.md) first.
 
-Use the existing Next.js application with a fresh Neon database. Vercel scheduling configuration is supplied in `vercel.json`; no hosting resources are provisioned by this repository. Confirm the chosen account's runtime limits and pricing rather than assuming a plan entitlement.
+BookmarkOS targets Vercel (Next.js 16) + Neon PostgreSQL (`pgvector`). On Vercel Hobby, legacy Cron Jobs (`vercel.json`) run at most once per day (02:00 UTC) with up to 300s `maxDuration` on Fluid Compute; Vercel Schedules or an external authenticated scheduler (such as a scheduled GitHub Action curling `/api/cron` with `Authorization: Bearer $CRON_SECRET`) can trigger more frequent runs if needed. Pin Vercel/CI to Node `22` or `24` (`>=22.0.0 <25`).
 
-Configure the private variables from [setup](SETUP.md) in hosting settings. Use a final HTTPS `APP_URL` and exact registered `/auth/callback` URL. Keep preview/test storage separate from production. Run the approved fresh-database installer once against the verified destination. Build and deploy through the operator's approved release process; no automatic database installation occurs on application startup.
+Configure environment variables from [setup](SETUP.md) privately in hosting settings with the final HTTPS `APP_URL` and exact `/auth/callback`. Keep preview/staging databases separate from production. Run `npm run db:migrate` once against the approved destination.
 
-## Schedule and spending
+## Schedule, leases, and spending
 
-`vercel.json` requests `/api/cron` daily at `0 2 * * *` (02:00 UTC, 07:30 India time). Actual execution timing depends on hosting. The route declares a 300-second maximum and loops over batches within a 220-second work window. The host may impose tighter limits.
+- `BACKGROUND_ENABLED=false` is the default. Enable it only after live X/AI verification, provider spending caps, and backup restore drills pass.
+- `/api/cron` uses a 220-second work window inside the 300-second route limit, processes pending retries even if an incremental sync occurred within 20 hours, and cleans expired sessions, OAuth states, rate-limit windows, and 30-day-old `ai_cache` entries.
+- Each worker batch acquires a 180-second lease (`processing_lease`) and re-checks lease ownership before writing.
+- Incremental sync stops early once reaching already-imported unchanged bookmarks; manual **Full re-sync** scans all available pages.
 
-`BACKGROUND_ENABLED=false` is the default. Keep it disabled until live import, provider permissions, spending controls and backup recovery are verified. The scheduler must send the configured bearer secret. Manual processing remains available while scheduling is paused.
+## Live acceptance procedure
 
-Each batch owns an expiring account lease of up to three minutes. Database requests have a ten-second timeout. Provider requests are bounded. A stopped job can resume after the lease expires. Large libraries can require multiple invocations; a single daily run is not a completion guarantee.
-
-AI cache cleanup removes entries older than thirty days when housekeeping runs. Cached results reduce repeat calls but do not guarantee exactly-once charging after a crash. Configure spending controls in the provider account. Confirm X access and billing independently.
-
-## Live acceptance
-
-1. Connect the permitted X account and confirm another account is rejected.
-2. Import actual bookmarks and compare source posts against extracted categories, links and deadlines.
-3. Edit a bookmark, refresh, import again and confirm reviewed details remain.
-4. Change a role to Applied, refresh, and verify the board agrees.
-5. Search by meaning and exact words. Archive and restore an item.
-6. Save timezone and graduation year, then refresh to confirm them.
-7. Sign out and confirm private pages require sign-in.
-8. After approval, enable scheduling and confirm a subsequent hosted daily run in Settings and server logs.
-9. Restore a backup into separate storage and verify records, owner access and search data.
+1. Connect your permitted X account and confirm another X identity or reduced-scope grant is rejected.
+2. Run **Sync from X**, verify extracted categories, deadlines, note tweets, and quoted posts against X.
+3. Edit a bookmark, refresh, run **Full re-sync**, and verify manual edits remain protected.
+4. Change a role status to `applied` (and test `closed` auto-archive), then refresh.
+5. Search via **Exact words** and **Meaning**, check URL reload persistence, and test `Cmd/Ctrl+K` quick jump.
+6. Archive, restore, export JSON/CSV, and test permanent deletion on a disposable item.
+7. Save preferences, inspect Settings processing history, sign out, and confirm private pages redirect to `/`.
+8. After approval, enable `BACKGROUND_ENABLED=true`, observe one hosted scheduled run, and perform a Neon backup restore drill into a separate database before relying on production data.
 
 ## Troubleshooting
 
 | Symptom | Operator action |
 | --- | --- |
-| Setup notice or sign-in unavailable | Run `npm run setup:check`; verify settings privately |
-| Callback rejected | Check exact origin/callback, Web App type, permitted owner and expired/used state |
-| X connection rejected | Check provider access and reconnect through Settings |
-| Work waiting after rate limiting | Respect retry timing; inspect safe provider error code and account quota |
-| Worker busy | Wait for the active step or lease expiry; do not launch competing manual database edits |
-| Run finished with failed items | Review the failure count; inspect an item, queue retry, then Process pending |
-| Meaning search incomplete | Check embedding failures; use exact words while resolving provider access |
-| Save conflict | Refresh the record and reapply the intended change to its latest version |
-| Generic server failure | Correlate `requestId` or `jobId` with safe server logs; verify DB connectivity and configuration |
-
-Logs include safe event/code identifiers and selected database error codes, not raw payloads or SQL parameters. There is no external alerting integration or uptime monitor included. Establish operator monitoring before launch. Do not promise a service-level objective that has not been agreed and measured.
+| Setup checklist on `/` | Run `npm run setup:check`; verify `.env.local` or hosting env vars |
+| Callback rejected (`403` / `400`) | Verify Web App type, exact `X_CALLBACK_URL`, `OWNER_X_USER_ID`, and all 4 X scopes |
+| Provider pause / cooldown | Wait for the displayed timezone countdown; check X/AI rate limits or quotas |
+| `409 Conflict` on edit/worker | Refresh page for latest record version, or wait up to 3 minutes for lease expiry |
+| Meaning search unavailable | Check `LLM_API_KEY`, `LLM_EMBEDDINGS_ENABLED`, or switch to **Exact words** |
+| Generic failure | Correlate safe `requestId` / `jobId` in server logs; verify DB and provider health |
 
 ## Backup and rollback
 
-Enable the selected database plan's backup features and perform a restore drill before release. Protect the encryption key separately from the database backup. Its loss prevents reading stored X credentials and may require reconnection; do not replace it casually.
-
-Roll back application code using the previous reviewed deployment. Never automatically reverse stored-data changes, reset a shared database or overwrite a backup. The version-1 installer is not a rollback tool. Future data changes require a reviewed recovery plan.
-
-During development a local `.recovery/before-implementation.zip` snapshot was retained. It is excluded from Git and is not a production backup or part of a fresh clone. Recover into a separate folder before comparing files. Git history preserves published source, not database records or secret settings.
+Enable Neon backups/point-in-time recovery and test restoring into a separate database before launch. Back up `TOKEN_ENCRYPTION_KEY` separately from database exports. Roll back application deployments via Vercel's previous reviewed deployment; never run `schema.sql` over an existing populated database.
