@@ -1,7 +1,9 @@
-import { FlatCompat } from '@eslint/eslintrc';
-const compat = new FlatCompat({ baseDirectory: import.meta.dirname });
+import nextVitals from 'eslint-config-next/core-web-vitals';
+import nextTs from 'eslint-config-next/typescript';
+
 const config = [
-  { ignores: ['.next/**', 'node_modules/**', '.recovery/**', 'next-env.d.ts', 'playwright-report/**', 'test-results/**'] },
-  ...compat.extends('next/core-web-vitals', 'next/typescript'),
+  { ignores: ['.next/**', 'node_modules/**', '.recovery/**', 'next-env.d.ts', 'playwright-report/**', 'test-results/**', 'graphify-out/**'] },
+  ...nextVitals,
+  ...nextTs,
 ];
 export default config;
