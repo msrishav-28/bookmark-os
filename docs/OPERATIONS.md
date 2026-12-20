@@ -1,44 +1,57 @@
-# Deployment, operation and recovery
+# Deployment, operation, and recovery
 
-[Documentation index](../DOCUMENTATION.md)
+[Documentation index](../DOCUMENTATION.md) | [Setup guide](SETUP.md) | [Release status](RELEASE_STATUS.md)
 
-## Release prerequisites
+## Production target (Vercel + Neon)
 
-Obtain approval before deploying, installing a live database, or enabling automatic background runs. Resolve [release blockers](RELEASE_STATUS.md) first.
+BookmarkOS targets **Vercel** (Next.js 16, Node `22` or `24` per `>=22.0.0 <25` in [package.json](../package.json)) and **Neon PostgreSQL** (`pgvector`).
 
-BookmarkOS targets Vercel (Next.js 16) + Neon PostgreSQL (`pgvector`). On Vercel Hobby, legacy Cron Jobs (`vercel.json`) run at most once per day (02:00 UTC) with up to 300s `maxDuration` on Fluid Compute; Vercel Schedules or an external authenticated scheduler (such as a scheduled GitHub Action curling `/api/cron` with `Authorization: Bearer $CRON_SECRET`) can trigger more frequent runs if needed. Pin Vercel/CI to Node `22` or `24` (`>=22.0.0 <25`).
+```mermaid
+flowchart LR
+  Dev[Local verified code] --> Env[Set Production Env Vars in Vercel]
+  Env --> DB[Approve & Run npm run db:migrate on Fresh Neon DB]
+  DB --> Deploy[Deploy to Vercel HTTPS]
+  Deploy --> LiveCheck[Run Owner Live Acceptance Checklist]
+  LiveCheck --> CronOn[Set BACKGROUND_ENABLED=true & Verify Backup Restore]
+```
 
-Configure environment variables from [setup](SETUP.md) privately in hosting settings with the final HTTPS `APP_URL` and exact `/auth/callback`. Keep preview/staging databases separate from production. Run `npm run db:migrate` once against the approved destination.
+### Scheduling options
 
-## Schedule, leases, and spending
+- **Vercel Hobby:** [vercel.json](../vercel.json) defines one daily legacy cron trigger (`0 2 * * *`, 02:00 UTC) against `/api/cron`, with `maxDuration = 300` supported under Fluid Compute.
+- **More frequent syncs:** Keep Vercel or trigger `/api/cron` from an external authenticated scheduler (e.g., GitHub Actions cron with `Authorization: Bearer $CRON_SECRET`) on your desired cadence.
+- `/api/cron` operates within a 220-second work window, still drains pending classification/embedding retries if incremental sync already ran within 20 hours, and cleans expired sessions, OAuth states, stale rate limits (`> 1 day`), and `ai_cache` entries older than 30 days.
 
-- `BACKGROUND_ENABLED=false` is the default. Enable it only after live X/AI verification, provider spending caps, and backup restore drills pass.
-- `/api/cron` uses a 220-second work window inside the 300-second route limit, processes pending retries even if an incremental sync occurred within 20 hours, and cleans expired sessions, OAuth states, rate-limit windows, and 30-day-old `ai_cache` entries.
-- Each worker batch acquires a 180-second lease (`processing_lease`) and re-checks lease ownership before writing.
-- Incremental sync stops early once reaching already-imported unchanged bookmarks; manual **Full re-sync** scans all available pages.
+## Deployment rules
 
-## Live acceptance procedure
+1. Keep production and preview Neon databases strictly separate.
+2. Set `APP_URL` to your exact HTTPS origin and `X_CALLBACK_URL` to `${APP_URL}/auth/callback` in Vercel environment variables.
+3. Run `npm run setup:check` and `npm run db:migrate` against the approved fresh Neon database once. Never run `schema.sql` over an existing populated database.
+4. Keep `BACKGROUND_ENABLED=false` until you complete every step of the live acceptance checklist below.
 
-1. Connect your permitted X account and confirm another X identity or reduced-scope grant is rejected.
-2. Run **Sync from X**, verify extracted categories, deadlines, note tweets, and quoted posts against X.
-3. Edit a bookmark, refresh, run **Full re-sync**, and verify manual edits remain protected.
-4. Change a role status to `applied` (and test `closed` auto-archive), then refresh.
-5. Search via **Exact words** and **Meaning**, check URL reload persistence, and test `Cmd/Ctrl+K` quick jump.
-6. Archive, restore, export JSON/CSV, and test permanent deletion on a disposable item.
-7. Save preferences, inspect Settings processing history, sign out, and confirm private pages redirect to `/`.
-8. After approval, enable `BACKGROUND_ENABLED=true`, observe one hosted scheduled run, and perform a Neon backup restore drill into a separate database before relying on production data.
+## Live acceptance checklist (real account)
 
-## Troubleshooting
+1. Connect your permitted X account; verify a non-owner X account or unchecked bookmark permission is blocked (`403`).
+2. Run **Sync from X**; verify imported counts, long note posts, quoted posts, deadlines, and category extractions against X.
+3. Edit a bookmark manually, refresh, run **Full re-sync**, and verify your manual edits survive unchanged.
+4. Move a role to `applied` and `closed`; verify `closed` moves to **Archive** and `applied` stays active past its deadline.
+5. Test both **Meaning** and **Exact words** search, verify URL reload preserves filters, and test `Cmd+K` / `Ctrl+K` quick jump.
+6. Test archiving, **Keep active** restoration, JSON & CSV exports, and permanent delete on a disposable bookmark.
+7. Confirm settings save cleanly, verify Settings job history (`mode`, `imported`, `processed`, `skipped`), and sign out.
+8. Enable `BACKGROUND_ENABLED=true`, observe one live `/api/cron` run, and complete one Neon restore drill into a separate branch/database.
+
+## Operator troubleshooting
 
 | Symptom | Operator action |
 | --- | --- |
-| Setup checklist on `/` | Run `npm run setup:check`; verify `.env.local` or hosting env vars |
-| Callback rejected (`403` / `400`) | Verify Web App type, exact `X_CALLBACK_URL`, `OWNER_X_USER_ID`, and all 4 X scopes |
-| Provider pause / cooldown | Wait for the displayed timezone countdown; check X/AI rate limits or quotas |
-| `409 Conflict` on edit/worker | Refresh page for latest record version, or wait up to 3 minutes for lease expiry |
-| Meaning search unavailable | Check `LLM_API_KEY`, `LLM_EMBEDDINGS_ENABLED`, or switch to **Exact words** |
-| Generic failure | Correlate safe `requestId` / `jobId` in server logs; verify DB and provider health |
+| Landing screen shows setup checklist | Run `npm run setup:check`; verify missing or mismatched hosting env vars |
+| Callback rejected (`403` / `400`) | Confirm X Developer **Web App** type, exact `X_CALLBACK_URL`, numeric `OWNER_X_USER_ID`, and all 4 X scopes |
+| Job paused on provider countdown | Inspect `last_error` in Settings or server logs (`X_LIMIT`, `Gemini_LIMIT`, `OpenAI_LIMIT`); wait for retry timer |
+| `409 Conflict` or `BUSY` | Reload item to refresh `version`, or wait up to `180s` for an interrupted worker lease to expire |
+| Meaning search unavailable | Check `LLM_API_KEY` and `LLM_EMBEDDINGS_ENABLED`, or switch search mode to **Exact words** |
+| Unexpected `500` error | Look up the returned UUID `requestId` in Vercel logs (`request_failed`, `job_failed`, `processing_failed`) |
 
-## Backup and rollback
+## Backups and rollback
 
-Enable Neon backups/point-in-time recovery and test restoring into a separate database before launch. Back up `TOKEN_ENCRYPTION_KEY` separately from database exports. Roll back application deployments via Vercel's previous reviewed deployment; never run `schema.sql` over an existing populated database.
+- Enable Neon automated backups / point-in-time recovery before relying on live data.
+- Store `TOKEN_ENCRYPTION_KEY` in a separate secret backup outside Neon—without it, stored X credentials cannot be decrypted after a database restore.
+- Roll back application code via Vercel's previous deployment; database structural upgrades require an explicit forward migration plan.

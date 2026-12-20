@@ -1,23 +1,25 @@
 # Contributing
 
-Start with [DOCUMENTATION.md](DOCUMENTATION.md) and [AGENTS.md](AGENTS.md). The same data protection and approval rules apply to human and automated contributions.
+Start with [DOCUMENTATION.md](DOCUMENTATION.md), [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), and [AGENTS.md](AGENTS.md). The same safety, consent, and data-protection rules apply to human and automated contributors.
 
 ## Development workflow
 
-1. Follow [setup](docs/SETUP.md). Keep development and preview databases separate from production.
-2. Read the affected pages, routes, shared contracts and SQL before editing. Search for similar behavior elsewhere.
-3. Make the smallest complete change. Include loading, empty, forbidden and error behavior where relevant.
-4. Add a regression test for a bug fix. Preserve ownership, manual reviews, version conflict handling and retry behavior.
-5. Run the [relevant checks](docs/TESTING.md). Record failures and limitations honestly.
-6. Update current documentation when behavior, setup or operation changes. Preserve the original brainstorming Markdown files unless their owner explicitly authorizes edits.
-7. Commit only named, reviewed paths. Describe the user-visible outcome, validation and risks in the review description.
+1. Follow [docs/SETUP.md](docs/SETUP.md). Keep development and preview databases separate from production.
+2. Read the affected pages, API routes, shared Zod contracts (`lib/schema.ts`), and PostgreSQL schema (`schema.sql`) before editing. Search for duplicate logic first.
+3. Make small, reversible changes covering loading, empty, forbidden, conflict, and error states.
+4. Add regression tests in `tests/` matching the layer you changed (`domain`, `database`, `api`, `setup`, or `e2e`). Preserve single-owner isolation, manual edit protection, optimistic `version` locking, and lease safety.
+5. Run all relevant verification checks from [docs/TESTING.md](docs/TESTING.md) after your final edit and report exact observed scope honestly.
+6. Update both user-facing (`docs/USER_GUIDE.md`, `docs/SETUP.md`) and developer-facing (`docs/ARCHITECTURE.md`, `docs/DATA_MODEL.md`, `docs/API.md`, `docs/OPERATIONS.md`, `docs/RELEASE_STATUS.md`) documentation whenever behavior or setup changes. Never edit `app/README.md`, `lib/README.md`, `DESIGN (8).md`, or a local `PLAN.md` without explicit owner permission.
+7. Stage explicit named file paths—never commit `.env*`, recovery archives, or build outputs.
 
 ## Change boundaries
 
-Discuss major libraries, public URL changes, authentication, data structure changes, deletion and deployment before implementation. Do not bundle framework upgrades or unrelated cleanup into a fix. Do not use a fresh-database reset as an upgrade or repair strategy.
+Discuss new dependencies, public route or env-var renames, schema changes, auth/permission rules, deletions, or deployment changes before implementing them. Never run `schema.sql` to "repair" a populated database.
 
-No CI workflow is currently included. Local results do not substitute for a live acceptance check or a security audit. Dependency findings are listed in [release status](docs/RELEASE_STATUS.md).
+No hosted CI workflow is shipped in the repository. Local checks do not substitute for live acceptance testing against real Neon, X, and AI credentials.
 
 ## Documentation style
 
-Use plain language, no emojis, and accurate links to source files. Use badges sparingly to identify the stack. Keep operational instructions current; do not claim a service, automation, support channel or license exists unless it actually does.
+- Use plain language in user-facing guides and exact verified symbols/contracts in developer docs.
+- Include zero emojis across documentation; use technology badges strictly to identify verified stack pieces.
+- Verify every internal file link and command against `package.json` before finishing.

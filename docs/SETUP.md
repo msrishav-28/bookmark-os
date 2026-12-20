@@ -1,16 +1,71 @@
-# Local setup and configuration
+# Setup and configuration guide
 
-[Documentation index](../DOCUMENTATION.md)
+[Documentation index](../DOCUMENTATION.md) | [User guide](USER_GUIDE.md) | [Operations](OPERATIONS.md)
 
-## Requirements
+Follow this guide to prepare accounts, generate secrets, configure environment variables, initialize Neon PostgreSQL, and start BookmarkOS locally or in production.
 
-Use Node.js 22 or 24 and npm (`>=22.0.0 <25`). Exact dependencies are locked in `package-lock.json`. Live operation requires a fresh Neon PostgreSQL database with `pgvector`, an X confidential **Web App** with bookmark API access, and an AI API key (Google Gemini free/paid tier, OpenAI, or an OpenAI-compatible endpoint).
+```mermaid
+flowchart LR
+  Accounts[1. Create Neon, X Web App & AI Keys] --> Env[2. Fill .env.local or Hosting Vars]
+  Env --> Check[3. npm run setup:check]
+  Check --> DB[4. npm run db:migrate]
+  DB --> Start[5. npm run dev / Vercel Deploy]
+```
 
-Tests run locally without real service credentials. See [testing](TESTING.md).
+---
 
-## Install
+## Part 1: Accounts and keys you need
+
+No live cloud accounts are needed to run the offline automated test suite. To connect a real X account and run BookmarkOS live, prepare these three services:
+
+### 1. Neon PostgreSQL database
+
+- Create a [Neon](https://neon.tech) project and a **fresh, empty** database (Neon enables `pgvector` support cleanly on standard Postgres databases).
+- Copy the pooled/direct connection string into `DATABASE_URL`.
+- **Keep development, staging, and production databases separate.** Never run `npm run db:migrate` against a populated database that already holds tables outside BookmarkOS.
+
+### 2. X (Twitter) Developer Web App
+
+- In the X Developer Portal, configure OAuth 2.0 as a confidential **Web App** (not a native/SPA public client).
+- Add the exact callback URL matching your environment:
+  - Local: `http://localhost:3000/auth/callback`
+  - Production: `https://your-domain.example/auth/callback`
+- Enable scopes: `tweet.read`, `users.read`, `bookmark.read`, and `offline.access`.
+- Note your **Client ID** (`X_CLIENT_ID`), **Client Secret** (`X_CLIENT_SECRET`), and your numeric X user ID (`OWNER_X_USER_ID`, digits only—not your `@handle`).
+
+### 3. AI provider key (Gemini free tier, OpenAI, or compatible)
+
+Choose one provider in `LLM_PROVIDER`:
+
+| Provider (`LLM_PROVIDER`) | Default classification model | Default embedding model | Notes |
+| --- | --- | --- | --- |
+| `gemini` *(recommended starter)* | `gemini-2.5-flash-lite` | `gemini-embedding-001` (1536 dims) | Free tier available via Google AI Studio. Free-tier prompts may be used by Google unless paid billing is enabled (or in EEA/UK). |
+| `openai` | `gpt-4o-mini` | `text-embedding-3-small` (1536 dims) | Paid API data is not used for training by default. |
+| `openai-compatible` | `gpt-4o-mini` | `text-embedding-3-small` | Requires `LLM_BASE_URL` (e.g., OpenRouter, local Ollama). Set `LLM_EMBEDDINGS_ENABLED=false` if your endpoint only provides chat completions. |
+
+### 4. Generate your two private app secrets
+
+Run this twice in any terminal with Node installed—once for `TOKEN_ENCRYPTION_KEY` (must be 64 hex chars = 32 bytes) and once for `CRON_SECRET` (32+ chars):
 
 ```sh
+node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
+```
+
+Never reuse the same value for both keys, and never commit `.env.local` to Git.
+
+---
+
+## Part 2: Local developer installation
+
+### Requirements
+
+- Node.js `22` or `24` (`>=22.0.0 <25` in [package.json](../package.json); exact dependency versions locked in [package-lock.json](../package-lock.json)).
+
+### Install and create `.env.local`
+
+```sh
+git clone https://github.com/msrishav-28/bookmark-os.git
+cd bookmark-os
 npm ci
 ```
 
@@ -20,52 +75,48 @@ Copy `.env.example` to `.env.local`:
 Copy-Item .env.example .env.local
 ```
 
-Do not overwrite an existing private configuration or commit `.env.local` to Git.
+Populate `.env.local` using the reference below without committing it.
 
-## Configuration reference
-
-| Variable | Purpose and expected value |
-| --- | --- |
-| `APP_URL` | Local origin `http://localhost:3000`; HTTPS origin in production |
-| `DATABASE_URL` | Private connection string for the intended fresh Neon database |
-| `X_CLIENT_ID` | X Web App client identifier |
-| `X_CLIENT_SECRET` | Confidential client secret, server only |
-| `X_CALLBACK_URL` | Exactly `APP_URL` followed by `/auth/callback` |
-| `OWNER_X_USER_ID` | Numeric permitted X account ID, not its handle |
-| `TOKEN_ENCRYPTION_KEY` | Random 32-byte key represented by 64 hexadecimal characters |
-| `LLM_PROVIDER` | `gemini` (free tier available), `openai`, or `openai-compatible` |
-| `LLM_API_KEY` | Private API key for the selected AI provider |
-| `LLM_BASE_URL` | Required only for `openai-compatible` (for example OpenRouter or local Ollama) |
-| `LLM_CLASSIFICATION_MODEL` | Optional override (defaults: `gemini-2.5-flash-lite` or `gpt-4o-mini`) |
-| `LLM_EMBEDDING_MODEL` | Optional override (defaults: `gemini-embedding-001` at 1536 dims or `text-embedding-3-small`) |
-| `LLM_EMBEDDINGS_ENABLED` | `true` by default; set `false` for chat-only endpoints without embeddings |
-| `CRON_SECRET` | Separate random scheduling secret, at least 32 characters |
-| `BACKGROUND_ENABLED` | `false` by default; `true` only after approved live verification |
-
-Note on AI privacy: Google AI Studio's free Gemini tier terms allow Google to use submitted prompts to improve products unless you enable paid billing (or operate in EEA/UK). OpenAI's paid API does not train on API data by default.
-
-## X application setup
-
-Configure OAuth 2.0 as a confidential **Web App**, not a native app. Register the exact local callback `http://localhost:3000/auth/callback`. Request `tweet.read`, `users.read`, `bookmark.read` and `offline.access`. Obtain your numeric `OWNER_X_USER_ID` from X developer tooling or `users/me`.
-
-## Validate and install the database
+### Validate configuration and install the database baseline
 
 ```sh
 npm run setup:check
 ```
 
-Confirm the database destination and run the fresh-database installer:
+After confirming `DATABASE_URL` points to the intended fresh Neon database:
 
 ```sh
 npm run db:migrate
 ```
 
-The installer applies [schema.sql](../schema.sql) atomically inside an advisory-locked transaction, records its SHA-256 checksum, and refuses an unversioned database that already has `users`. See [data model](DATA_MODEL.md).
+[scripts/migrate.mjs](../scripts/migrate.mjs) acquires an advisory transaction lock, installs [schema.sql](../schema.sql), records its SHA-256 checksum in `schema_versions`, and refuses an unversioned database that already has a `users` table.
 
-## Start and confirm
+### Start locally
 
 ```sh
 npm run dev
 ```
 
-Open `http://localhost:3000`, connect your X account, and click **Sync from X**. For production builds, run `npm run build` and `npm start`.
+Open `http://localhost:3000`, click **Connect your X account**, and select **Sync from X**. For a local production server test, run `npm run build` followed by `npm start`.
+
+---
+
+## Environment variable reference
+
+| Variable | Required | Purpose and constraints |
+| --- | --- | --- |
+| `APP_URL` | Yes | Local `http://localhost:3000`; strictly `https://...` in production |
+| `DATABASE_URL` | Yes | Neon PostgreSQL connection string (`postgresql://...`) |
+| `X_CLIENT_ID` | Yes | X Web App OAuth 2.0 Client ID |
+| `X_CLIENT_SECRET` | Yes | X Web App OAuth 2.0 Client Secret (server-only) |
+| `X_CALLBACK_URL` | Yes | Must equal `APP_URL` + `/auth/callback` |
+| `OWNER_X_USER_ID` | Yes | Numeric X user ID permitted to sign in (`^\d+$`) |
+| `TOKEN_ENCRYPTION_KEY` | Yes | 64 hexadecimal characters (`^[a-fA-F0-9]{64}$`) for AES-256-GCM token/verifier encryption |
+| `LLM_PROVIDER` | Optional (`openai` default) | `gemini`, `openai`, or `openai-compatible` |
+| `LLM_API_KEY` | Yes | API key for the chosen provider |
+| `LLM_BASE_URL` | If `openai-compatible` | `http://` or `https://` endpoint URL without embedded credentials |
+| `LLM_CLASSIFICATION_MODEL` | Optional | Override default classification model |
+| `LLM_EMBEDDING_MODEL` | Optional | Override default 1536-dim embedding model |
+| `LLM_EMBEDDINGS_ENABLED` | Optional (`true` default) | `true` or `false`; disables vector generation & meaning search while keeping full-text search active |
+| `CRON_SECRET` | Yes | Independent secret (`32+` characters) protecting `/api/cron` |
+| `BACKGROUND_ENABLED` | Optional (`false` default) | `true` or `false`; keep `false` until live X/AI/Neon acceptance passes |

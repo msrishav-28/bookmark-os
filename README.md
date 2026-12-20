@@ -7,11 +7,22 @@
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-Neon_pgvector-4169E1?logo=postgresql&logoColor=white)
 ![AI](https://img.shields.io/badge/AI-Gemini_%7C_OpenAI_%7C_Compatible-FF6363)
 
-BookmarkOS is an open-source, self-hosted private workspace for one X (Twitter) account. It syncs your saved posts incrementally, extracts structured details into **Roles**, **Hackathons**, **Tools**, and **Resources**, tracks application states and deadlines, supports hybrid full-text and meaning search, and lets you export or delete records anytime.
+BookmarkOS is an open-source, self-hosted private workspace for one X (Twitter) account. It syncs saved bookmarks incrementally, extracts structured details into **Roles**, **Hackathons**, **Tools**, and **Resources**, tracks application states and deadlines, supports hybrid keyword and meaning search, and lets you export or delete records anytime.
 
-> **Protected brainstorming reference:** The original planning draft remains preserved in [PLAN.md](PLAN.md). For current implementation details, use this README and [DOCUMENTATION.md](DOCUMENTATION.md).
+---
 
-## Architecture at a glance
+## Documentation at a glance
+
+BookmarkOS maintains two clear documentation tracks from one index in [DOCUMENTATION.md](DOCUMENTATION.md):
+
+| Audience | What you will find | Start here |
+| --- | --- | --- |
+| **Users & Self-Hosters** | Accounts to create, workspace walkthrough, search modes, roles pipeline, exports, and everyday FAQ | [User Guide](docs/USER_GUIDE.md) & [Setup Guide](docs/SETUP.md) |
+| **Developers & Operators** | Architecture, PostgreSQL schema, API contracts, local test suite, Vercel + Neon deploy, and security model | [Architecture](docs/ARCHITECTURE.md) & [Data Model](docs/DATA_MODEL.md) |
+
+---
+
+## How it works
 
 ```mermaid
 flowchart LR
@@ -22,8 +33,6 @@ flowchart LR
   Pages --> AI[Pluggable AI: Gemini / OpenAI / Compatible]
   Cron[Authenticated Scheduler] --> Pages
 ```
-
-## Processing lifecycle
 
 ```mermaid
 flowchart TD
@@ -41,53 +50,61 @@ flowchart TD
 
 ## Key capabilities
 
-- **Single-owner X OAuth 2.0 PKCE**: Verifies granted scopes and exact numeric `OWNER_X_USER_ID`, encrypts tokens with AES-256-GCM, and hashes session/state values in PostgreSQL.
-- **Incremental and full X sync**: Fetches `note_tweet` long posts and quoted posts (`referenced_tweets`), skips individual unavailable tweets on partial pages, and stops early when incremental sync reaches already-imported posts.
-- **Pluggable AI providers**: Works with **Google Gemini** (free tier available via Google AI Studio), **OpenAI**, or any **OpenAI-compatible** endpoint (`LLM_BASE_URL`), backed by a 30-day `ai_cache`.
-- **Hybrid search**: Built-in PostgreSQL `tsvector` full-text search (free, works without AI) alongside `pgvector` cosine-similarity meaning search.
-- **Pipeline, review, and data ownership**: Role status table/board, automatic deadline and `closed`-role archiving, optimistic version conflict checks, `Cmd/Ctrl+K` quick-command palette, JSON/CSV library export, and permanent per-bookmark deletion.
+- **Single-owner X OAuth 2.0 PKCE**: Verifies granted X permissions (`tweet.read`, `users.read`, `bookmark.read`, `offline.access`) and exact numeric `OWNER_X_USER_ID`, encrypts tokens with AES-256-GCM, and stores SHA-256 hashes for sessions and OAuth states.
+- **Incremental and full X sync**: Fetches `note_tweet` long posts and quoted posts (`referenced_tweets`), skips individual unavailable tweets on partial pages, and stops early when incremental sync reaches already-saved unchanged posts.
+- **Pluggable AI providers**: Supports **Google Gemini** (`gemini-2.5-flash-lite` + `gemini-embedding-001`, with a free tier available via Google AI Studio), **OpenAI**, or any **OpenAI-compatible** endpoint (`LLM_BASE_URL`), backed by a 30-day `ai_cache`.
+- **Hybrid search**: Combines free built-in PostgreSQL `tsvector` full-text search (works even without AI embeddings) with `pgvector` semantic meaning search (`<= 0.72` cosine distance threshold).
+- **Pipeline, review, and ownership**: Track role applications across Table and Board views, auto-archive `closed` roles and expired deadlines in your timezone, launch actions from `Cmd+K` / `Ctrl+K`, download formula-safe JSON/CSV backups, or delete bookmarks permanently inside BookmarkOS.
 
-## Quick start (clone and run locally)
+---
 
-1. **Prerequisites**: Node.js `>=22.0.0 <25`, npm, a fresh [Neon](https://neon.tech) PostgreSQL database (`vector` extension enabled), an X Developer **Web App** (OAuth 2.0 confidential client), and a Gemini or OpenAI API key.
-2. **Install dependencies**:
+## For users (quick cloud or local launch)
 
-   ```sh
-   git clone <your-fork-or-repo-url>
-   cd bookmark-os
-   npm ci
-   ```
+1. **Gather your accounts** (all support free starter tiers except X API quota limits):
+   - A fresh [Neon](https://neon.tech) PostgreSQL database (with `pgvector` included).
+   - An X Developer **Web App** with your numeric account ID.
+   - A Google Gemini API key (free tier available in Google AI Studio) or an OpenAI API key.
+2. **Deploy or run locally**: Follow the step-by-step account checklist in [docs/SETUP.md](docs/SETUP.md) and hosting checklist in [docs/OPERATIONS.md](docs/OPERATIONS.md).
+3. **Connect and organize**: Open the workspace, click **Connect your X account**, run **Sync from X**, review uncertain items in **Needs Review**, and search anytime with `Cmd+K` / `Ctrl+K`. Read [docs/USER_GUIDE.md](docs/USER_GUIDE.md) for every workspace workflow.
 
-3. **Configure environment** (copy `.env.example` to `.env.local` — never commit `.env.local`):
+---
 
-   ```powershell
-   Copy-Item .env.example .env.local
-   ```
+## For developers (clone and run locally)
 
-   Set `APP_URL=http://localhost:3000`, `X_CALLBACK_URL=http://localhost:3000/auth/callback`, `DATABASE_URL`, `X_CLIENT_ID`, `X_CLIENT_SECRET`, `OWNER_X_USER_ID`, `TOKEN_ENCRYPTION_KEY` (64 hex chars), `CRON_SECRET` (32+ chars), `LLM_PROVIDER` (`gemini`, `openai`, or `openai-compatible`), and `LLM_API_KEY`.
+### 1. Prerequisites and install
 
-4. **Validate config and install the database schema**:
-
-   ```sh
-   npm run setup:check
-   npm run db:migrate
-   ```
-
-5. **Run locally**:
-
-   ```sh
-   npm run dev
-   ```
-
-   Open `http://localhost:3000`, connect your X account, and click **Sync from X**.
-
-6. **Deploy to Vercel + Neon**: See [Operations](docs/OPERATIONS.md) and [Setup](docs/SETUP.md) for production HTTPS settings, Vercel scheduling, backup drills, and live acceptance steps.
-
-## Verification
-
-Run local verification without live credentials (unit/DB/API tests use in-memory PGlite; Playwright E2E uses an isolated fixture server on port `3100`):
+Use Node.js `>=22.0.0 <25` and npm:
 
 ```sh
+git clone https://github.com/msrishav-28/bookmark-os.git
+cd bookmark-os
+npm ci
+```
+
+### 2. Configure `.env.local`
+
+Copy the template without committing secrets:
+
+```powershell
+Copy-Item .env.example .env.local
+```
+
+Set `APP_URL=http://localhost:3000`, `X_CALLBACK_URL=http://localhost:3000/auth/callback`, `DATABASE_URL`, `X_CLIENT_ID`, `X_CLIENT_SECRET`, `OWNER_X_USER_ID`, `TOKEN_ENCRYPTION_KEY` (64 hex characters), `CRON_SECRET` (32+ characters), `LLM_PROVIDER` (`gemini`, `openai`, or `openai-compatible`), and `LLM_API_KEY`. Full details are in [docs/SETUP.md](docs/SETUP.md).
+
+### 3. Validate config, install database schema, and start
+
+```sh
+npm run setup:check
+npm run db:migrate
+npm run dev
+```
+
+### 4. Verify locally (no live credentials required)
+
+Unit, PostgreSQL SQL (`PGlite`), and route tests run isolated in memory, and Playwright runs an isolated server on port `3100`:
+
+```sh
+npm audit
 npm run typecheck
 npm run lint
 npm test
@@ -101,15 +118,23 @@ $env:PLAYWRIGHT_CHANNEL='msedge'
 npm run test:e2e
 ```
 
-## Documentation map
+---
 
-- [DOCUMENTATION.md](DOCUMENTATION.md) — Implementation documentation index
-- [docs/SETUP.md](docs/SETUP.md) — Local and environment configuration
-- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — System design and job pipeline
-- [docs/DATA_MODEL.md](docs/DATA_MODEL.md) — PostgreSQL schema and invariants
-- [docs/API.md](docs/API.md) — HTTP route contracts
-- [docs/USER_GUIDE.md](docs/USER_GUIDE.md) — Workspace walkthrough
-- [docs/TESTING.md](docs/TESTING.md) — Test suites and isolation model
-- [docs/OPERATIONS.md](docs/OPERATIONS.md) — Deployment, scheduling, and recovery
-- [docs/RELEASE_STATUS.md](docs/RELEASE_STATUS.md) — Verified checks and pre-launch checklist
-- [SECURITY.md](SECURITY.md) — Security model and reporting
+## Complete documentation map
+
+### User documentation
+
+- [docs/USER_GUIDE.md](docs/USER_GUIDE.md) — Workspace walkthrough, roles tracking, search modes, exports, shortcuts, and FAQ
+- [docs/SETUP.md](docs/SETUP.md) — Accounts, keys, `.env.local` template, and first-run checklist
+
+### Developer and operator documentation
+
+- [DOCUMENTATION.md](DOCUMENTATION.md) — Master documentation index
+- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — System design, job leases, AI adapters, and boundaries
+- [docs/DATA_MODEL.md](docs/DATA_MODEL.md) — Entity diagram, PostgreSQL schema, indexes, and invariants
+- [docs/API.md](docs/API.md) — Authenticated HTTP routes, Zod inputs, rate limits, and error codes
+- [docs/TESTING.md](docs/TESTING.md) — Test suites, PGlite isolation, and browser E2E harness
+- [docs/OPERATIONS.md](docs/OPERATIONS.md) — Vercel + Neon deployment, scheduling, troubleshooting, and backup drills
+- [docs/RELEASE_STATUS.md](docs/RELEASE_STATUS.md) — Verified checks, live launch gates, and known limits
+- [CONTRIBUTING.md](CONTRIBUTING.md) — Contribution workflow and change boundaries
+- [SECURITY.md](SECURITY.md) — Security model, privacy boundaries, and vulnerability reporting
