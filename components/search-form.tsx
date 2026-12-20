@@ -208,7 +208,9 @@ export function SearchForm({ timezone, embeddingsEnabled = true }: { timezone: s
           <p>Try “remote internships for students” or “a tool for building APIs”. Meaning search includes posts whose search indexing has finished.</p>
         </div>
       ) : items.length ? (
-        items.map(bookmark => <BookmarkCard key={bookmark.id} bookmark={bookmark} timezone={timezone} />)
+        <div className="bookmark-list results-fade">
+          {items.map(bookmark => <BookmarkCard key={bookmark.id} bookmark={bookmark} timezone={timezone} />)}
+        </div>
       ) : (
         <div className="empty-state">
           <h2>No matches yet.</h2>

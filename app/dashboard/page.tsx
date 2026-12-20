@@ -5,10 +5,13 @@ import { latestJob } from '@/lib/jobs';
 import { bookmarkDeadline, bookmarkTitle, formatDate } from '@/lib/utils';
 import { BookmarkCard } from '@/components/bookmark-card';
 import { JobControls } from '@/components/job-controls';
+import { SpotlightSurface } from '@/components/spotlight-surface';
 
 export default async function Dashboard() {
   const user = await pageUser();
   const [data, job] = await Promise.all([overview(user), latestJob(user.id)]);
+  const total = data.counts.total;
+  const organizedPct = total > 0 ? Math.round((data.counts.organized / total) * 100) : 0;
 
   return (
     <>
@@ -26,13 +29,63 @@ export default async function Dashboard() {
         </span>
       </div>
 
-      <div className="stats-line">
-        <span><strong>{data.counts.total}</strong> saved</span>
-        <span><strong>{data.counts.organized}</strong> organized</span>
-        <Link href="/dashboard/review"><strong>{data.counts.review}</strong> to review</Link>
-        {data.counts.failed > 0 && <Link href="/dashboard/review">{data.counts.failed} need attention</Link>}
-        {data.counts.archived > 0 && <Link href="/dashboard/archive"><strong>{data.counts.archived}</strong> archived</Link>}
-      </div>
+      <section className="bento-grid" aria-label="Library overview">
+        <SpotlightSurface className="bento-tile bento-hero">
+          <div className="bento-head">
+            <span className="meta">TOTAL SAVED</span>
+            <span className="bento-pill">{organizedPct}% organized</span>
+          </div>
+          <div className="bento-value">{total}</div>
+          <div className="bento-meter" aria-hidden="true">
+            <span style={{ width: `${organizedPct}%` }} />
+          </div>
+          <p className="fine-print">Bookmarks synced from @{user.handle}</p>
+        </SpotlightSurface>
+
+        <SpotlightSurface className="bento-tile">
+          <div className="bento-head">
+            <span className="meta">ORGANIZED</span>
+            <svg className="bento-ring" viewBox="0 0 36 36" aria-hidden="true">
+              <circle cx="18" cy="18" r="14" className="ring-track" />
+              <circle
+                cx="18"
+                cy="18"
+                r="14"
+                className="ring-fill"
+                strokeDasharray={`${Math.round((organizedPct / 100) * 88)} 88`}
+              />
+            </svg>
+          </div>
+          <div className="bento-value">{data.counts.organized}</div>
+          <p className="fine-print">Roles, hackathons, tools, and resources</p>
+        </SpotlightSurface>
+
+        <Link href="/dashboard/review" className={`bento-link ${data.counts.review > 0 || data.counts.failed > 0 ? 'bento-coral' : ''}`}>
+          <SpotlightSurface className="bento-tile">
+            <div className="bento-head">
+              <span className="meta">NEEDS REVIEW</span>
+              <span className="bento-arrow" aria-hidden="true">↗</span>
+            </div>
+            <div className="bento-value">{data.counts.review}</div>
+            <p className="fine-print">
+              {data.counts.failed > 0
+                ? `${data.counts.review} to review · ${data.counts.failed} need attention`
+                : `${data.counts.review} to review`}
+            </p>
+          </SpotlightSurface>
+        </Link>
+
+        <Link href="/dashboard/archive" className="bento-link">
+          <SpotlightSurface className="bento-tile">
+            <div className="bento-head">
+              <span className="meta">ARCHIVE</span>
+              <span className="bento-arrow" aria-hidden="true">↗</span>
+            </div>
+            <div className="bento-value">{data.counts.archived}</div>
+            <p className="fine-print">{data.counts.archived} archived</p>
+          </SpotlightSurface>
+        </Link>
+      </section>
 
       <JobControls initialJob={job} timezone={user.timezone} />
 
@@ -48,7 +101,7 @@ export default async function Dashboard() {
                 <span className="deadline-date">{formatDate(bookmarkDeadline(b), user.timezone)}</span>
                 <strong>{bookmarkTitle(b)}</strong>
                 <span className="row-meta">{b.category}</span>
-                <span aria-hidden="true">↗</span>
+                <span className="row-arrow" aria-hidden="true">↗</span>
               </Link>
             ))}
           </div>
@@ -67,7 +120,9 @@ export default async function Dashboard() {
             <Link href="/dashboard/search">Find a bookmark ↗</Link>
           </div>
           {data.recent.length ? (
-            data.recent.map(b => <BookmarkCard key={b.id} bookmark={b} timezone={user.timezone} returnTo="/dashboard" />)
+            <div className="bookmark-list">
+              {data.recent.map(b => <BookmarkCard key={b.id} bookmark={b} timezone={user.timezone} returnTo="/dashboard" />)}
+            </div>
           ) : (
             <div className="quiet-empty">
               <h3>Your next good find belongs here.</h3>

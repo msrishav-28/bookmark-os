@@ -4,8 +4,10 @@ import { listBookmarks } from '@/lib/bookmarks';
 import { listSchema, statuses, type Category } from '@/lib/schema';
 import { BookmarkCard } from './bookmark-card';
 import { RoleBoard } from './role-board';
+import { SpotlightSurface } from './spotlight-surface';
 
 type Query = Record<string, string | string[] | undefined>;
+const FILTER_KEYS = ['q', 'status', 'eligibility', 'mode', 'pricing', 'level', 'type', 'failedOnly'] as const;
 
 export async function BookmarkListPage({
   title,
@@ -46,6 +48,19 @@ export async function BookmarkListPage({
     const merged = new URLSearchParams({ ...values, ...changes });
     return `${basePath}?${merged}`;
   }
+
+  function clearOne(key: string) {
+    const merged = new URLSearchParams(values);
+    merged.delete(key);
+    merged.set('page', '1');
+    const q = merged.toString();
+    return q ? `${basePath}?${q}` : basePath;
+  }
+
+  const activeFilters = FILTER_KEYS.filter(key => Boolean(values[key])).map(key => ({
+    key,
+    value: values[key],
+  }));
 
   return (
     <>
@@ -141,6 +156,17 @@ export async function BookmarkListPage({
         <Link href={basePath} className="text-button">Reset</Link>
       </form>
 
+      {activeFilters.length > 0 && (
+        <div className="filter-chips" aria-label="Active filters">
+          {activeFilters.map(chip => (
+            <Link key={chip.key} className="filter-chip" href={clearOne(chip.key)}>
+              <span>{chip.key === 'q' ? `"${chip.value}"` : `${chip.key}: ${chip.value}`}</span>
+              <span aria-hidden="true">×</span>
+            </Link>
+          ))}
+        </div>
+      )}
+
       {result.items.length ? (
         category === 'roles' ? (
           <RoleBoard
@@ -159,12 +185,14 @@ export async function BookmarkListPage({
           </div>
         )
       ) : (
-        <div className="empty-state">
+        <SpotlightSurface className="empty-state">
           <span className="empty-symbol" aria-hidden="true" />
           <h2>{view === 'archive' ? 'Nothing archived.' : view === 'review' ? 'Nothing needs your attention.' : 'No bookmarks here yet.'}</h2>
-          <p>{parsed.data.q ? 'Try a different search or clear your filters.' : 'Import bookmarks from the overview, or adjust your filters.'}</p>
-          <Link className="button" href="/dashboard">Go to overview</Link>
-        </div>
+          <p>{activeFilters.length > 0 ? 'Try adjusting or clearing your active filters.' : 'Import bookmarks from the overview, or adjust your filters.'}</p>
+          <Link className="button" href={activeFilters.length > 0 ? basePath : '/dashboard'}>
+            {activeFilters.length > 0 ? 'Clear filters' : 'Go to overview'}
+          </Link>
+        </SpotlightSurface>
       )}
 
       <nav className="pagination" aria-label="Results pages">

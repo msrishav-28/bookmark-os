@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useState } from 'react';
+import { useState, type DragEvent } from 'react';
 import { statuses, type Bookmark, type RoleStatus } from '@/lib/schema';
 import { bookmarkTitle, formatDate } from '@/lib/utils';
 
@@ -22,6 +22,9 @@ export function RoleBoard({
   page: number;
 }) {
   const [pending, setPending] = useState<string | null>(null);
+  const [draggingId, setDraggingId] = useState<string | null>(null);
+  const [dragOverCol, setDragOverCol] = useState<RoleStatus | null>(null);
+  const [optimistic, setOptimistic] = useState<Record<string, RoleStatus>>({});
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
   const router = useRouter();
@@ -30,8 +33,14 @@ export function RoleBoard({
     return returnTo ? `/dashboard/bookmarks/${b.id}?from=${encodeURIComponent(returnTo)}` : `/dashboard/bookmarks/${b.id}`;
   }
 
+  function currentStatus(b: Bookmark): RoleStatus {
+    return optimistic[b.id] ?? b.status;
+  }
+
   async function update(b: Bookmark, status: RoleStatus) {
+    if (status === currentStatus(b)) return;
     setPending(b.id);
+    setOptimistic(prev => ({ ...prev, [b.id]: status }));
     setError('');
     setNotice('');
     try {
@@ -48,10 +57,32 @@ export function RoleBoard({
       setNotice(`Updated ${bookmarkTitle(b)} to ${status}.${status === 'closed' ? ' Closed roles move to Archive.' : ''}`);
       router.refresh();
     } catch (e) {
+      setOptimistic(prev => {
+        const next = { ...prev };
+        delete next[b.id];
+        return next;
+      });
       setError(e instanceof Error ? e.message : 'Could not save.');
     } finally {
       setPending(null);
     }
+  }
+
+  function onDragStart(e: DragEvent<HTMLElement>, b: Bookmark) {
+    if (pending === b.id) return;
+    e.dataTransfer.setData('text/plain', b.id);
+    e.dataTransfer.effectAllowed = 'move';
+    setDraggingId(b.id);
+  }
+
+  function onDrop(e: DragEvent<HTMLElement>, targetStatus: RoleStatus) {
+    e.preventDefault();
+    const id = e.dataTransfer.getData('text/plain') || draggingId;
+    setDraggingId(null);
+    setDragOverCol(null);
+    if (!id) return;
+    const item = items.find(b => b.id === id);
+    if (item) void update(item, targetStatus);
   }
 
   function control(b: Bookmark) {
@@ -59,7 +90,7 @@ export function RoleBoard({
     return (
       <select
         aria-label={label}
-        value={b.status}
+        value={currentStatus(b)}
         disabled={pending === b.id}
         onChange={e => update(b, statuses.find(s => s === e.target.value) || 'saved')}
       >
@@ -75,25 +106,40 @@ export function RoleBoard({
       {board ? (
         <>
           <p className="fine-print" style={{ marginBottom: '12px' }}>
-            Page {page} board ({items.length} of {total} active roles). Scroll sideways on narrow screens.
+            Page {page} board ({items.length} of {total} active roles). Drag cards between columns or use the status menu.
           </p>
           <p className="kanban-hint">Swipe or use arrow keys to scroll board columns →</p>
           <div className="kanban" tabIndex={0} role="region" aria-label="Roles status board">
-            {statuses.map(status => (
-              <section key={status} className="kanban-column">
-                <h2>{status}<span>{items.filter(b => b.status === status).length}</span></h2>
-                {items.filter(b => b.status === status).map(b => (
-                  <article className="kanban-card" key={b.id}>
-                    <p className="row-meta">{b.roles?.company || 'Company not specified'}</p>
-                    <h3><Link href={detailHref(b)}>{bookmarkTitle(b)}</Link></h3>
-                    <p className="muted">{b.roles?.location || 'Location not specified'}</p>
-                    <p className="row-meta">{b.roles?.deadline ? `Closes ${formatDate(b.roles.deadline, timezone)}` : 'No known deadline'}</p>
-                    {control(b)}
-                  </article>
-                ))}
-                {!items.some(b => b.status === status) && <p className="muted">No roles on this page.</p>}
-              </section>
-            ))}
+            {statuses.map(status => {
+              const colItems = items.filter(b => currentStatus(b) === status);
+              return (
+                <section
+                  key={status}
+                  className={`kanban-column ${dragOverCol === status ? 'is-drop-target' : ''}`}
+                  onDragOver={e => { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; if (dragOverCol !== status) setDragOverCol(status); }}
+                  onDragLeave={() => { if (dragOverCol === status) setDragOverCol(null); }}
+                  onDrop={e => onDrop(e, status)}
+                >
+                  <h2>{status}<span>{colItems.length}</span></h2>
+                  {colItems.map(b => (
+                    <article
+                      className={`kanban-card ${draggingId === b.id ? 'is-dragging' : ''}`}
+                      key={b.id}
+                      draggable={pending !== b.id}
+                      onDragStart={e => onDragStart(e, b)}
+                      onDragEnd={() => { setDraggingId(null); setDragOverCol(null); }}
+                    >
+                      <p className="row-meta">{b.roles?.company || 'Company not specified'}</p>
+                      <h3><Link href={detailHref(b)}>{bookmarkTitle(b)}</Link></h3>
+                      <p className="muted">{b.roles?.location || 'Location not specified'}</p>
+                      <p className="row-meta">{b.roles?.deadline ? `Closes ${formatDate(b.roles.deadline, timezone)}` : 'No known deadline'}</p>
+                      {control(b)}
+                    </article>
+                  ))}
+                  {colItems.length === 0 && <p className="muted">No roles on this page.</p>}
+                </section>
+              );
+            })}
           </div>
         </>
       ) : (

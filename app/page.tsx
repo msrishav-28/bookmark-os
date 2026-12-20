@@ -2,6 +2,8 @@ import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { currentUser } from '@/lib/auth';
 import { isConfigured } from '@/lib/env';
+import BerylCap from '@/components/originkit/single-glass-keyboard';
+import PredictiveArc from '@/components/originkit/predictive-arc';
 
 export const dynamic = 'force-dynamic';
 
@@ -61,6 +63,9 @@ export default async function Home({ searchParams }: { searchParams: Promise<Rec
           </div>
 
           <div className="landing-art" aria-label="BookmarkOS organizes saved posts into opportunities, tools, and resources">
+            <div className="glass-keycap-stage" aria-hidden="true">
+              <BerylCap size={443} background="#040506" legend="⌘K" />
+            </div>
             <div className="command-window">
               <div className="window-top">
                 <span className="brand-mark" />
@@ -97,9 +102,20 @@ export default async function Home({ searchParams }: { searchParams: Promise<Rec
           </div>
         </main>
 
-        <footer className="landing-footer">
-          <span>BookmarkOS</span>
-          <span>Open-source · Single-owner · Vercel + Neon + pgvector</span>
+        <footer className="landing-footer footer-arc-shell">
+          <div className="footer-arc-layer" aria-hidden="true">
+            <PredictiveArc
+              background="#040506"
+              baseColor="#ff6363"
+              accentColor="#ff9898"
+              highlight="#ff6363"
+              style={{ minWidth: 0, minHeight: 0, width: '100%', height: '100%' }}
+            />
+          </div>
+          <div className="footer-arc-content">
+            <span>BookmarkOS</span>
+            <span>Open-source · Single-owner · Vercel + Neon + pgvector</span>
+          </div>
         </footer>
       </div>
     </div>

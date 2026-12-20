@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import type { Bookmark } from '@/lib/schema';
 import { bookmarkTitle, bookmarkDeadline, formatDate } from '@/lib/utils';
+import { SpotlightSurface } from './spotlight-surface';
 
 export function BookmarkCard({ bookmark: b, timezone, returnTo }: { bookmark: Bookmark; timezone: string; returnTo?: string }) {
   const deadline = bookmarkDeadline(b);
@@ -10,7 +11,7 @@ export function BookmarkCard({ bookmark: b, timezone, returnTo }: { bookmark: Bo
   const symbol = b.category === 'roles' ? 'R' : b.category === 'hackathons' ? 'H' : b.category === 'tools' ? 'T' : b.category === 'resources' ? 'L' : '?';
 
   return (
-    <article className="bookmark-row">
+    <SpotlightSurface as="article" className="bookmark-row">
       <div className="bookmark-symbol" aria-hidden="true">{symbol}</div>
       <div className="bookmark-content">
         <div className="row-meta">
@@ -34,6 +35,6 @@ export function BookmarkCard({ bookmark: b, timezone, returnTo }: { bookmark: Bo
         </div>
       </div>
       <Link className="row-open" href={href} aria-label={`Open ${bookmarkTitle(b)}`}>↗</Link>
-    </article>
+    </SpotlightSurface>
   );
 }
