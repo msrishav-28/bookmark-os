@@ -7,6 +7,8 @@
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-Neon_pgvector-4169E1?logo=postgresql&logoColor=white)
 ![AI](https://img.shields.io/badge/AI-Gemini_%7C_OpenAI_%7C_Compatible-FF6363)
 
+![BookmarkOS preview thumbnail](docs/assets/thumbnail.png)
+
 BookmarkOS is an open-source, self-hosted private workspace for one X (Twitter) account. It syncs saved bookmarks incrementally, extracts structured details into **Roles**, **Hackathons**, **Tools**, and **Resources**, tracks application states and deadlines, supports hybrid keyword and meaning search, and lets you export or delete records anytime.
 
 ---

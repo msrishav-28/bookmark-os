@@ -1,4 +1,4 @@
-import type { Metadata } from 'next';
+import type { Metadata, Viewport } from 'next';
 import '@fontsource/inter/400.css';
 import '@fontsource/inter/500.css';
 import '@fontsource/inter/600.css';
@@ -6,9 +6,35 @@ import '@fontsource/geist-mono/400.css';
 import '@fontsource/geist-mono/500.css';
 import './globals.css';
 
+function metadataOrigin(): URL {
+  try {
+    return new URL(process.env.APP_URL || 'http://localhost:3000');
+  } catch {
+    return new URL('http://localhost:3000');
+  }
+}
+
+export const viewport: Viewport = {
+  themeColor: '#040506',
+  colorScheme: 'dark',
+};
+
 export const metadata: Metadata = {
+  metadataBase: metadataOrigin(),
+  applicationName: 'BookmarkOS',
   title: { default: 'BookmarkOS', template: '%s · BookmarkOS' },
-  description: 'A private workspace for your saved opportunities, tools, and ideas.',
+  description: 'A private workspace for your saved opportunities, tools, hackathons, and resources.',
+  openGraph: {
+    type: 'website',
+    siteName: 'BookmarkOS',
+    title: 'BookmarkOS — Saved for later. Ready for what’s next.',
+    description: 'A private workspace for your saved X bookmarks with AI classification, deadline tracking, and hybrid search.',
+  },
+  twitter: {
+    card: 'summary_large_image',
+    title: 'BookmarkOS — Saved for later. Ready for what’s next.',
+    description: 'A private workspace for your saved X bookmarks with AI classification, deadline tracking, and hybrid search.',
+  },
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

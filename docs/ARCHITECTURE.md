@@ -21,7 +21,7 @@ flowchart LR
 | Layer | Files | Responsibility |
 | --- | --- | --- |
 | Edge / Proxy | [proxy.ts](../proxy.ts), [next.config.ts](../next.config.ts) | Early `bookmark_session` cookie redirect on `/dashboard`, `Cache-Control: private, no-store`, strict CSP, HSTS (production) |
-| App Router UI | `app/page.tsx`, `app/dashboard/**` | Server-rendered landing, overview, category tables/boards, detail editor, URL-synced search, settings |
+| App Router UI | `app/page.tsx`, `app/dashboard/**`, `app/*icon*`, `app/*image*`, `app/manifest.ts` | Server-rendered landing, custom brand icons/favicon, Open Graph & Twitter thumbnails, PWA manifest, overview, category tables/boards, detail editor, URL-synced search, settings |
 | Route handlers | `app/api/**`, `app/auth/callback/route.ts` | Session enforcement, same-origin checks, bounded JSON parsing, export, delete, cron execution |
 | Client components | `components/**`, `components/originkit/**` | Forms, `Cmd+K` command palette ([command-palette.tsx](../components/command-palette.tsx)), sliding navigation, live 4-stage sync timeline, drag-and-drop role board, pointer spotlight cards, and Originkit WebGL keycap (`BerylCap`) + footer arc (`PredictiveArc`) |
 | Auth & crypto | [lib/auth.ts](../lib/auth.ts), [lib/security.ts](../lib/security.ts) | `React.cache` session lookup against PostgreSQL, owner lock, AES-256-GCM cipher, SHA-256 hashing |
